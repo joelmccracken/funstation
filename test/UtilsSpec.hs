@@ -13,7 +13,10 @@ import Shh.Internal (exe, devNull, (&>), captureTrim, (|>), tryFailure)
 import Data.Either (isRight, isLeft)
 import Data.Maybe (isJust)
 import Data.Bits ((.&.))
+import Control.Exception (bracket_, try, throwIO, IOException)
+import Control.Monad.Except (throwError)
 import Control.Monad.IO.Class (liftIO)
+import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.Posix.Files (setFileMode, getFileStatus, fileMode)
 
 import Funstation hiding (main, failLeft)
@@ -21,8 +24,59 @@ import Funstation.Proc
 import TestHelpers hiding (withTempDir)
 import TestHelpers qualified
 
+-- | Run 'withEnvVar' over an action that throws, for asserting on cleanup and
+-- on the propagated error.
+throwingWithEnvVar :: IO (Either WSError ())
+throwingWithEnvVar =
+  runWSEither MacOS $
+    withEnvVar "FUNSTATION_TEST_VAR" "value" $
+      throwError (WSFailure "boom")
+
 spec :: Spec
 spec = do
+
+  describe "withEnvVar" $ do
+    it "sets the variable for the duration of the action" $
+      shouldBeM (Just "value") $ runWS $
+        withEnvVar "FUNSTATION_TEST_VAR" "value" $
+          liftIO $ lookupEnv "FUNSTATION_TEST_VAR"
+
+    it "unsets the variable on the success path" $ do
+      runWS $ withEnvVar "FUNSTATION_TEST_VAR" "value" $ return ()
+      shouldBeM Nothing $ lookupEnv "FUNSTATION_TEST_VAR"
+
+    it "restores a prior value rather than unsetting it" $
+      bracket_ (setEnv "FUNSTATION_TEST_VAR" "original")
+               (unsetEnv "FUNSTATION_TEST_VAR") $ do
+        runWS $ withEnvVar "FUNSTATION_TEST_VAR" "temporary" $ return ()
+        shouldBeM (Just "original") $ lookupEnv "FUNSTATION_TEST_VAR"
+
+    it "restores a prior value even when the action throws" $
+      bracket_ (setEnv "FUNSTATION_TEST_VAR" "original")
+               (unsetEnv "FUNSTATION_TEST_VAR") $ do
+        _ <- throwingWithEnvVar
+        shouldBeM (Just "original") $ lookupEnv "FUNSTATION_TEST_VAR"
+
+    it "restores the prior value when an async exception interrupts the action" $
+      bracket_ (setEnv "FUNSTATION_TEST_VAR" "original")
+               (unsetEnv "FUNSTATION_TEST_VAR") $ do
+        -- bracket, unlike the catchError it replaced, also unwinds here.
+        result <- try $ runWS $ withEnvVar "FUNSTATION_TEST_VAR" "temporary" $
+          liftIO $ throwIO (userError "boom")
+        case result of
+          Left e  -> show (e :: IOException) `shouldContain` "boom"
+          Right _ -> expectationFailure "expected the exception to propagate"
+        shouldBeM (Just "original") $ lookupEnv "FUNSTATION_TEST_VAR"
+
+    it "unsets the variable when the action throws" $ do
+      result <- throwingWithEnvVar
+      result `shouldSatisfy` isLeft
+      shouldBeM Nothing $ lookupEnv "FUNSTATION_TEST_VAR"
+
+    it "propagates the original error" $ do
+      result <- throwingWithEnvVar
+      result `shouldBe` Left (WSFailure "boom")
+
   let withTempDir = TestHelpers.withTempDir "funstation-test"
 
   describe "fileContentsCheck" $ do

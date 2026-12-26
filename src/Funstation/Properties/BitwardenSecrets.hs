@@ -12,6 +12,7 @@ import Funstation.Types
 import Funstation.Commands
 import Funstation.State
 import Funstation.Proc
+import Funstation.Utility (withEnvVar)
 import Shh (captureTrim, (|>), Failure)
 import Data.Aeson (FromJSON, ToJSON, eitherDecode)
 import GHC.Generics (Generic)
@@ -21,7 +22,7 @@ import Data.Text.Lazy qualified as TL
 import Data.Text.Lazy.Encoding qualified as TL
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.Map.Strict as Map
-import System.Environment (getEnv, setEnv, unsetEnv, lookupEnv)
+import System.Environment (getEnv)
 import System.Directory (doesFileExist)
 import System.FilePath ((</>))
 
@@ -29,7 +30,7 @@ import Data.Maybe (catMaybes, fromMaybe, mapMaybe)
 import Numeric (readOct)
 import Data.Time.Clock.POSIX (getPOSIXTime)
 import Control.Monad (forM, unless, void)
-import Control.Monad.Catch (MonadMask, bracket)
+import Control.Monad.Catch (MonadMask)
 import Control.Monad.Except (MonadError)
 import Control.Monad.IO.Class (MonadIO, liftIO)
 import Control.Monad.Reader (MonadReader)
@@ -113,19 +114,6 @@ bwCmd :: (MonadIO m, MonadReader Settings m, MonadError WSError m) => [Text] -> 
 bwCmd args = do
   let shellCmd = "NODE_OPTIONS='--no-deprecation' bw --nointeraction " <> T.unwords args
   runCmd ["bash", "-c", shellCmd] (|> captureTrim)
-
--- | Set an environment variable for the duration of an action, then put the
--- environment back the way it was: the prior value is restored if there was
--- one, and the variable is unset if there was not.
-withEnvVar :: (MonadIO m, MonadMask m) => String -> String -> m a -> m a
-withEnvVar key value act =
-  bracket acquire restore (const act)
-  where
-    acquire = liftIO $ do
-      prior <- lookupEnv key
-      setEnv key value
-      pure prior
-    restore = liftIO . maybe (unsetEnv key) (setEnv key)
 
 withApiKeyEnv :: (MonadIO m, MonadMask m, MonadError WSError m) => BwCredPaths -> m a -> m a
 withApiKeyEnv creds act = do

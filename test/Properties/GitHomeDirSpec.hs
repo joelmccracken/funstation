@@ -13,6 +13,7 @@ import Shh.Internal (exe, captureTrim, (|>))
 
 import Funstation.Types
 import Funstation.Properties.GitHomeDir (GitHomeDirP (..))
+import Funstation.Utility (withEnvVar)
 import TestHelpers
 
 -- | Run a git command in a specific directory, ignoring its result.
@@ -178,3 +179,30 @@ spec =
       content2 <- readFile (fakeHome </> "bashrc")
       content1 `shouldBe` content2
       shouldBeM True $ runWS $ checker p
+
+  describe "branch expansion" $ do
+
+    it "expands a variable in branch" $ \(_remoteDir, _gitDir, fakeHome, p) -> do
+      let p' = p { branch = "$FUNSTATION_TEST_BRANCH" }
+      withEnvVar "FUNSTATION_TEST_BRANCH" "main" $ do
+        runWS $ fixer p'
+        shouldBeM True $ doesPathExist (fakeHome </> "bashrc")
+        shouldBeM True $ runWS $ checker p'
+
+    -- The form the real config uses, so an unset variable still resolves.
+    it "falls back to the default when the variable is unset" $ \(_remoteDir, _gitDir, fakeHome, p) -> do
+      let p' = p { branch = "${FUNSTATION_TEST_UNSET_BRANCH:-main}" }
+      runWS $ fixer p'
+      shouldBeM True $ doesPathExist (fakeHome </> "bashrc")
+      shouldBeM True $ runWS $ checker p'
+
+    it "the variable wins over the default when set" $ \(_remoteDir, _gitDir, fakeHome, p) -> do
+      let p' = p { branch = "${FUNSTATION_TEST_BRANCH:-nonexistent-branch}" }
+      withEnvVar "FUNSTATION_TEST_BRANCH" "main" $ do
+        runWS $ fixer p'
+        shouldBeM True $ doesPathExist (fakeHome </> "bashrc")
+
+    it "checker is False when the expanded branch does not exist" $ \(_remoteDir, _gitDir, _fakeHome, p) -> do
+      runWS $ fixer p
+      let p' = p { branch = "${FUNSTATION_TEST_UNSET_BRANCH:-no-such-branch}" }
+      shouldBeM False $ runWS $ checker p'

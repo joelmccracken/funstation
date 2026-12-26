@@ -62,7 +62,7 @@ resolveGitDir homeDir gitDir
 data GitHomeDirP = GitHomeDirP
   { gitDir         :: Text        -- ^ path to bare git dir, e.g. "~/.git-home"
   , remoteUrl      :: Text        -- ^ remote URL to fetch from
-  , branch         :: Text        -- ^ branch name, e.g. "main"
+  , branch         :: Text        -- ^ branch name, e.g. "main", or "${BRANCH_NAME:-main}"
   , homeDir        :: Maybe Text  -- ^ home dir work tree; defaults to "~" if Nothing
   , runAfterChange :: Maybe Text  -- ^ optional script run after any changes are made
   }
@@ -81,6 +81,7 @@ instance Prop GitHomeDirP where
     expandedHomeDir <- expandPath (fromMaybe "~" p.homeDir)
     expandedGitDir <- resolveGitDir expandedHomeDir <$> expandPath p.gitDir
     expandedRemoteUrl <- expandPath p.remoteUrl
+    expandedBranch <- expandPath p.branch
 
     -- 1. Git dir must exist
     gitDirExists <- dirExists expandedGitDir
@@ -89,7 +90,7 @@ instance Prop GitHomeDirP where
       hasRemote <- hasRemoteUrl expandedGitDir expandedRemoteUrl
       if not hasRemote then pure False else
         -- 3. All tracked files must be present in homeDir
-        allTrackedFilesPresent expandedGitDir expandedHomeDir p.branch
+        allTrackedFilesPresent expandedGitDir expandedHomeDir expandedBranch
 
    where
     hasRemoteUrl gitDir correctUrl =  do
@@ -109,6 +110,10 @@ instance Prop GitHomeDirP where
     expandedHomeDir <- expandPath (fromMaybe "~" p.homeDir)
     expandedGitDir <- resolveGitDir expandedHomeDir <$> expandPath p.gitDir
     expandedRemoteUrl <- expandPath p.remoteUrl
+    expandedBranch <- expandPath p.branch
+
+    when (expandedBranch /= p.branch) $
+      putStrLn' $ "Branch " <> expandedBranch <> " (from " <> p.branch <> ")"
 
     gitDirExists <- dirExists expandedGitDir
 
@@ -142,16 +147,16 @@ instance Prop GitHomeDirP where
       runCmd ["git", "--git-dir", expandedGitDir, "fetch", "origin"] id
 
     -- Step 4: ensure local branch exists and tracks remote
-    let remoteBranch = "origin/" <> p.branch
+    let remoteBranch = "origin/" <> expandedBranch
     void $ cmd $ exe $ T.encodeUtf8 <$>
-      ["git", "--git-dir", expandedGitDir, "branch", p.branch, remoteBranch]
-    void $ runCmd ["git", "--git-dir", expandedGitDir, "branch", "--set-upstream-to", remoteBranch, p.branch] id
+      ["git", "--git-dir", expandedGitDir, "branch", expandedBranch, remoteBranch]
+    void $ runCmd ["git", "--git-dir", expandedGitDir, "branch", "--set-upstream-to", remoteBranch, expandedBranch] id
 
     -- Switch HEAD to the correct branch and reset index to match it
     void $ cmd $ exe $ T.encodeUtf8 <$>
-      ["git", "--git-dir", expandedGitDir, "symbolic-ref", "HEAD", "refs/heads/" <> p.branch]
+      ["git", "--git-dir", expandedGitDir, "symbolic-ref", "HEAD", "refs/heads/" <> expandedBranch]
     void $ cmd $ exe $ T.encodeUtf8 <$>
-      ["git", "--git-dir", expandedGitDir, "read-tree", p.branch]
+      ["git", "--git-dir", expandedGitDir, "read-tree", expandedBranch]
 
     -- Step 5: ensure homeDir exists
 
@@ -160,7 +165,7 @@ instance Prop GitHomeDirP where
 
     -- Step 6: soft-checkout files missing from homeDir
     files <- orFail "Failed to list tracked files" $
-      gitLsTree expandedGitDir ("origin/" <> p.branch)
+      gitLsTree expandedGitDir ("origin/" <> expandedBranch)
     didChangeFiles <- forM files $ \f -> do
       let destPath = expandedHomeDir <> "/" <> f
       exists <- fileExists destPath
@@ -170,7 +175,7 @@ instance Prop GitHomeDirP where
                             [ "cd ", expandedHomeDir, ";"
                             , "git", "--git-dir", expandedGitDir
                             , "--work-tree", expandedHomeDir
-                            , "checkout", "origin/" <> p.branch, "--", f]] id
+                            , "checkout", "origin/" <> expandedBranch, "--", f]] id
         case result of
           Right _ -> pure True
           Left err -> do
