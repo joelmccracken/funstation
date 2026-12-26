@@ -223,11 +223,11 @@ spec = do
         writeFileItems "700" [(T.pack destA, Just "aaa"), (T.pack destB, Nothing)]
 
   describe "secretMode" $ do
-    it "defaults to 700" $
-      secretMode testProp `shouldBe` "700"
+    it "defaults to 600" $
+      secretMode testProp `shouldBe` "600"
 
     it "uses the configured mode when one is set" $
-      secretMode testProp { mode = Just "600" } `shouldBe` "600"
+      secretMode testProp { mode = Just "400" } `shouldBe` "400"
 
   describe "sameMode" $ do
     it "matches identical modes" $ sameMode "700" "700" `shouldBe` True

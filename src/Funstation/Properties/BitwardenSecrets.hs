@@ -44,7 +44,7 @@ data BitwardenSecretsP = BitwardenSecretsP
 
 -- | Mode written secrets get when the property sets none.
 defaultSecretMode :: Text
-defaultSecretMode = "700"
+defaultSecretMode = "600"
 
 -- | The mode written secrets should have.
 secretMode :: BitwardenSecretsP -> Text
