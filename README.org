@@ -102,6 +102,10 @@ on your system, run the bootstrap:
 #+begin_src sh
 fun --config config.yaml --workstation $YOUR_SYSTEM_NAME bootstrap
 #+end_src
+Both flags are spelled out here because neither has anything to fall back on
+yet. Once the config is in place at =~/.config/funstation/config.yaml= and the
+workstation name has been recorded, later commands need neither — see
+[[*Choosing the workstation][Choosing the workstation]] and [[*Global options][Global options]].
 ** Rebuilding home-manager
 To rebuild and activate just the home-manager configuration, without running a
 full bootstrap:
@@ -138,6 +142,51 @@ plain ~git~ commands operate on your home dir repo:
 fun git-home-dir sh
 #+end_src
 This runs ~$SHELL~ (or ~/bin/sh~ if unset); exit the shell to return.
+** Checking status
+#+begin_src sh
+fun status
+#+end_src
+Reports on the ~GitHomeDir~ property for the current workstation: it runs ~git
+status~ against that property's git dir.
+
+No other property is inspected yet.
+** Restarting the Nix daemon
+#+begin_src sh
+fun nix restart
+#+end_src
+Restarts the daemon via the appropriate mechanism for the current OS, if available.
+
+This is the same restart the ~NixDaemon~ property performs during bootstrap,
+exposed on its own for when =nix.conf= has been edited by hand.
+** Choosing the workstation
+Every command needs to know the name of the current workstation. The name is
+selected by:
+
+1. ~--workstation NAME~, if given. The name is also *written to the state file*
+   =~/.local/state/funstation/workstationName=, so it can later be read.
+2. The contents of that state file, if available.
+3. The sole workstation in the config, if exactly one is declared.
+
+The name selected is validated against the names in the config.
+
+The usual pattern is to pass ~--workstation~ once, during the initial
+bootstrap, and never again on that machine.
+** Global options
+These apply to every command, and go *before* the command name.
+
+| option                   | effect                                                            |
+|--------------------------+-------------------------------------------------------------------|
+| ~--config CONFIG_FILE~    | config file to read; defaults to =~/.config/funstation/config.yaml= |
+| ~--workstation NAME~      | workstation to run as; see above                                  |
+| ~-v~, ~--verbose~          | print each command before running it                              |
+| ~-i~, ~--interactive~      | prompt before each command; implies ~--verbose~                    |
+| ~--sudo-cache~            | cache sudo credentials up front and refresh in the background     |
+| ~--sudo-pass-file FILE~   | read the sudo password from ~FILE~ (first line) instead of prompting |
+
+A leading =~= or =$HOME= in ~--config~ is expanded, so it can be quoted safely.
+
+~--sudo-cache~ prompts once at the start and then keeps the credential warm for
+the rest of the run. This makes a long unattended bootstrap possible.
 * build, test, run
 ** from within a nix develop session
 run with
