@@ -9,6 +9,11 @@ on:
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
+# A superseded push should not sit in the queue behind the one that replaced it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     # Always on master/dispatch; on PRs only when the `e2e` label is present.
@@ -24,6 +29,7 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'e2e')
     needs: [build]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     # Holds the BW_* secrets for the dedicated CI Bitwarden account.
     environment: e2e
     # Authenticate nix's GitHub fetches (avoid unauthenticated API rate limit)

@@ -7,6 +7,12 @@ on:
 permissions:
   contents: write
 
+# A superseded push should not sit in the queue behind the one that replaced it.
+# Safe for a rolling `latest`
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     uses: ./.github/workflows/build.yml
@@ -14,6 +20,7 @@ jobs:
   release:
     name: Publish Release
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     needs: [build]
     steps:
       - uses: actions/download-artifact@v4

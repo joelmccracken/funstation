@@ -9,6 +9,8 @@ jobs:
   build:
     name: Build (${{ matrix.triple }})
     runs-on: ${{ matrix.runner }}
+    # A normal build is well under 10 minutes
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
